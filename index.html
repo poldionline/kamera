@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>PC-Kamera</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root{color-scheme:dark;--bg:#111;--fg:#f2f2f2;--ac:#0a84ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);min-height:100vh}
+  main{max-width:640px;margin:0 auto;padding:24px 0}
+  h1{font-size:22px}
+  button{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:14px 18px;font-size:17px;width:100%;margin:6px 0}
+  button.sec{background:#2c2c2e}
+  input{width:100%;padding:14px;border-radius:12px;border:1px solid #444;background:#1c1c1e;color:var(--fg);font-size:20px;text-align:center;letter-spacing:2px}
+  video{width:100%;border-radius:12px;background:#000;margin-top:12px}
+  .code{font-size:32px;font-weight:700;letter-spacing:4px;text-align:center;background:#1c1c1e;padding:16px;border-radius:12px;margin:12px 0;user-select:all}
+  .status{opacity:.7;text-align:center;margin:8px 0}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>📷 PC-Überwachung</h1>
+
+  <section id="start">
+    <button id="btnCam">Dieses Gerät ist die Kamera (iPad)</button>
+    <button id="btnView" class="sec">Dieses Gerät schaut zu (iPhone)</button>
+  </section>
+
+  <section id="cam" class="hidden">
+    <p class="status" id="camStatus">Starte Kamera …</p>
+    <div class="code" id="code">–</div>
+    <p class="status">Diesen Code am iPhone eingeben. Gerät am Strom lassen, Bildschirm bleibt an.</p>
+    <video id="preview" autoplay playsinline muted></video>
+  </section>
+
+  <section id="view" class="hidden">
+    <input id="codeInput" placeholder="Code" autocapitalize="characters" autocomplete="off">
+    <button id="btnConnect">Verbinden</button>
+    <p class="status" id="viewStatus"></p>
+    <video id="remote" autoplay playsinline muted controls></video>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => chars[b % chars.length]).join('');
+const PREFIX = 'pcwatch-';
+
+function show(id){ ['start','cam','view'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+
+/* ---------- Kamera (iPad) ---------- */
+$('btnCam').onclick = async () => {
+  show('cam');
+  let code;
+  try { code = localStorage.getItem('pcwatch-code'); } catch(e){}
+  if (!code) { code = randomCode(); try { localStorage.setItem('pcwatch-code', code); } catch(e){} }
+  $('code').textContent = code;
+
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: {ideal:1280} }, audio: false });
+  } catch (e) {
+    $('camStatus').textContent = 'Kamera-Zugriff fehlgeschlagen: ' + e.message + ' (Seite muss über https geöffnet werden)';
+    return;
+  }
+  $('preview').srcObject = stream;
+
+  try { if ('wakeLock' in navigator) {
+    const lock = () => navigator.wakeLock.request('screen').catch(()=>{});
+    lock(); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && lock());
+  } } catch(e){}
+
+  const start = () => {
+    const peer = new Peer(PREFIX + code);
+    peer.on('open', () => $('camStatus').textContent = '✅ Bereit – warte auf Zuschauer');
+    peer.on('call', call => {
+      call.answer(stream);
+      $('camStatus').textContent = '👀 Zuschauer verbunden';
+      call.on('close', () => $('camStatus').textContent = '✅ Bereit – warte auf Zuschauer');
+    });
+    peer.on('disconnected', () => peer.reconnect());
+    peer.on('error', err => {
+      $('camStatus').textContent = 'Fehler: ' + err.type + ' – neuer Versuch …';
+      peer.destroy(); setTimeout(start, 4000);
+    });
+  };
+  start();
+};
+
+/* ---------- Zuschauer (iPhone) ---------- */
+$('btnView').onclick = () => {
+  show('view');
+  try { $('codeInput').value = localStorage.getItem('pcwatch-viewcode') || ''; } catch(e){}
+};
+
+$('btnConnect').onclick = () => {
+  const code = $('codeInput').value.trim().toUpperCase();
+  if (!code) return;
+  try { localStorage.setItem('pcwatch-viewcode', code); } catch(e){}
+  $('viewStatus').textContent = 'Verbinde …';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 2;
+  const dummy = canvas.captureStream();
+
+  const peer = new Peer();
+  const connect = () => {
+    const call = peer.call(PREFIX + code, dummy);
+    let got = false;
+    call.on('stream', s => {
+      got = true;
+      const v = $('remote');
+      v.srcObject = s; v.play().catch(()=>{});
+      $('viewStatus').textContent = '🔴 Live';
+    });
+    call.on('close', () => { $('viewStatus').textContent = 'Getrennt – verbinde neu …'; setTimeout(connect, 3000); });
+    setTimeout(() => { if (!got) { call.close(); } }, 15000);
+  };
+  peer.on('open', connect);
+  peer.on('disconnected', () => peer.reconnect());
+  peer.on('error', err => {
+    $('viewStatus').textContent = err.type === 'peer-unavailable' ? 'Kamera nicht erreichbar – Code prüfen / Kamera starten' : 'Fehler: ' + err.type;
+    if (err.type === 'peer-unavailable') setTimeout(connect, 5000);
+  });
+};
+</script>
+</body>
+</html>
