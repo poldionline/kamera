@@ -2,131 +2,467 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>PC-Kamera</title>
+<title>PC-Wache</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d12">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <style>
-  :root{color-scheme:dark;--bg:#111;--fg:#f2f2f2;--ac:#0a84ff}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);min-height:100vh}
-  main{max-width:640px;margin:0 auto;padding:24px 0}
-  h1{font-size:22px}
-  button{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:14px 18px;font-size:17px;width:100%;margin:6px 0}
-  button.sec{background:#2c2c2e}
-  input{width:100%;padding:14px;border-radius:12px;border:1px solid #444;background:#1c1c1e;color:var(--fg);font-size:20px;text-align:center;letter-spacing:2px}
-  video{width:100%;border-radius:12px;background:#000;margin-top:12px}
-  .code{font-size:32px;font-weight:700;letter-spacing:4px;text-align:center;background:#1c1c1e;padding:16px;border-radius:12px;margin:12px 0;user-select:all}
-  .status{opacity:.7;text-align:center;margin:8px 0}
-  .hidden{display:none}
+  :root{
+    color-scheme:dark;
+    --bg:#0b0d12; --card:rgba(255,255,255,.06); --line:rgba(255,255,255,.1);
+    --fg:#f4f6fb; --mute:#9aa3b5; --ac:#4f8cff; --ac2:#8b5cf6; --ok:#34d399; --bad:#f87171;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif}
+  body{
+    background:
+      radial-gradient(900px 500px at 10% -10%,rgba(79,140,255,.25),transparent 60%),
+      radial-gradient(700px 500px at 110% 10%,rgba(139,92,246,.22),transparent 60%),
+      var(--bg);
+    background-attachment:fixed;
+    padding:env(safe-area-inset-top) 18px calc(env(safe-area-inset-bottom) + 18px);
+    min-height:100vh;
+  }
+  main{max-width:560px;margin:0 auto;padding:22px 0}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+  .logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--ac),var(--ac2));box-shadow:0 8px 24px rgba(79,140,255,.35)}
+  .logo svg{width:22px;height:22px}
+  h1{font-size:22px;margin:0;letter-spacing:-.3px}
+  .sub{color:var(--mute);font-size:13px;margin-top:2px}
+  .hidden{display:none!important}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+  .role{display:flex;gap:16px;align-items:center;width:100%;text-align:left;color:var(--fg);
+    font:inherit;margin-bottom:12px;cursor:pointer;transition:transform .15s,border-color .15s}
+  .role:active{transform:scale(.98);border-color:var(--ac)}
+  .role .ico{flex:none;width:54px;height:54px;border-radius:16px;display:grid;place-items:center;
+    background:linear-gradient(135deg,rgba(79,140,255,.25),rgba(139,92,246,.25))}
+  .role .ico svg{width:28px;height:28px}
+  .role b{display:block;font-size:17px}
+  .role span{color:var(--mute);font-size:13px}
+
+  .btn{appearance:none;border:0;border-radius:14px;padding:14px 18px;font:inherit;font-size:16px;font-weight:600;
+    color:#fff;background:linear-gradient(135deg,var(--ac),var(--ac2));width:100%;cursor:pointer;
+    display:flex;gap:8px;align-items:center;justify-content:center;transition:transform .12s,opacity .12s}
+  .btn:active{transform:scale(.97);opacity:.9}
+  .btn.ghost{background:rgba(255,255,255,.08);border:1px solid var(--line)}
+  .row{display:flex;gap:10px;margin-top:10px}
+  .row .btn{flex:1}
+  .btn svg{width:18px;height:18px}
+
+  .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;
+    background:rgba(0,0,0,.45);border:1px solid var(--line);font-size:13px;font-weight:600;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+  .pill.ok .dot{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .pill.bad .dot{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+  .pill.live .dot{background:var(--bad);animation:pulse 1.2s infinite}
+  @keyframes pulse{50%{opacity:.25}}
+
+  .vwrap{position:relative;border-radius:22px;overflow:hidden;background:#000;border:1px solid var(--line);
+    aspect-ratio:16/10}
+  .vwrap video{width:100%;height:100%;object-fit:cover;display:block}
+  .vwrap .pill{position:absolute;top:12px;left:12px;z-index:2}
+
+  .qrbox{display:flex;gap:16px;align-items:center;margin-top:14px}
+  #qr{flex:none;background:#fff;padding:10px;border-radius:16px;line-height:0}
+  #qr img,#qr canvas{width:132px!important;height:132px!important}
+  .code{font-size:22px;font-weight:800;letter-spacing:3px;font-variant-numeric:tabular-nums;word-break:break-all}
+  .lbl{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+  .hint{color:var(--mute);font-size:13px;line-height:1.45;margin:12px 2px 0}
+
+  input{width:100%;padding:16px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.35);
+    color:var(--fg);font-size:20px;text-align:center;letter-spacing:3px;font-weight:700;outline:none;margin-bottom:10px}
+  input:focus{border-color:var(--ac)}
+
+  /* Zuschauer-Bühne */
+  .stage{position:relative;width:100%;height:min(68vh,560px);border-radius:22px;overflow:hidden;background:#000;
+    border:1px solid var(--line);touch-action:none;user-select:none;-webkit-user-select:none}
+  .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center center;
+    will-change:transform;pointer-events:none}
+  .stage .pill{position:absolute;top:12px;left:12px;z-index:3}
+  .zoomui{position:absolute;right:12px;bottom:12px;z-index:3;display:flex;gap:8px;align-items:center}
+  .zb{width:44px;height:44px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.5);color:#fff;
+    font-size:22px;display:grid;place-items:center;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer}
+  .zb:active{background:rgba(255,255,255,.2)}
+  .zl{min-width:52px;text-align:center;font-weight:700;font-size:14px;padding:12px 8px;border-radius:14px;
+    background:rgba(0,0,0,.5);border:1px solid var(--line)}
+  .waiting{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;z-index:1;text-align:center;padding:20px}
+
+  /* Scanner */
+  .scan{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
+  .scan video{flex:1;width:100%;object-fit:cover}
+  .scan .frame{position:absolute;left:50%;top:42%;width:230px;height:230px;transform:translate(-50%,-50%);
+    border:3px solid #fff;border-radius:28px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}
+  .scan .bar{position:absolute;left:18px;right:18px;bottom:calc(env(safe-area-inset-bottom) + 24px)}
+  .scan p{position:absolute;top:calc(env(safe-area-inset-top) + 24px);width:100%;text-align:center;margin:0;font-weight:600}
 </style>
 </head>
 <body>
 <main>
-  <h1>📷 PC-Überwachung</h1>
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="3"/></svg>
+    </div>
+    <div><h1>PC-Wache</h1><div class="sub">Live-Kamera von Gerät zu Gerät</div></div>
+  </header>
 
+  <!-- Start -->
   <section id="start">
-    <button id="btnCam">Dieses Gerät ist die Kamera (iPad)</button>
-    <button id="btnView" class="sec">Dieses Gerät schaut zu (iPhone)</button>
+    <button class="card role" id="btnCam">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#7fb0ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>
+      <div><b>Kamera</b><span>Dieses Gerät filmt den PC (iPad)</span></div>
+    </button>
+    <button class="card role" id="btnView">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#c4a8ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div>
+      <div><b>Zuschauer</b><span>Live-Bild ansehen (iPhone)</span></div>
+    </button>
   </section>
 
+  <!-- Kamera -->
   <section id="cam" class="hidden">
-    <p class="status" id="camStatus">Starte Kamera …</p>
-    <div class="code" id="code">–</div>
-    <p class="status">Diesen Code am iPhone eingeben. Gerät am Strom lassen, Bildschirm bleibt an.</p>
-    <video id="preview" autoplay playsinline muted></video>
+    <div class="vwrap">
+      <span class="pill" id="camPill"><i class="dot"></i><span id="camStatus">Starte …</span></span>
+      <video id="preview" autoplay playsinline muted></video>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="lbl">Beitreten</div>
+      <div class="qrbox">
+        <div id="qr"></div>
+        <div>
+          <div class="lbl">Code</div>
+          <div class="code" id="code">–</div>
+        </div>
+      </div>
+      <p class="hint">Am iPhone den QR-Code mit der Kamera-App scannen oder den Code manuell eingeben. Gerät am Strom lassen – der Bildschirm bleibt an.</p>
+      <div class="row">
+        <button class="btn ghost" id="btnFlip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7"/><path d="M21 21v-5h-5"/></svg>
+          Kamera wechseln
+        </button>
+        <button class="btn ghost" id="btnCopy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Link kopieren
+        </button>
+      </div>
+    </div>
   </section>
 
+  <!-- Zuschauer -->
   <section id="view" class="hidden">
-    <input id="codeInput" placeholder="Code" autocapitalize="characters" autocomplete="off">
-    <button id="btnConnect">Verbinden</button>
-    <p class="status" id="viewStatus"></p>
-    <video id="remote" autoplay playsinline muted controls></video>
+    <div id="joinPanel" class="card">
+      <div class="lbl">Code eingeben</div>
+      <input id="codeInput" placeholder="CODE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+      <button class="btn" id="btnConnect">Verbinden</button>
+      <div class="row">
+        <button class="btn ghost" id="btnScan">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+          QR-Code scannen
+        </button>
+      </div>
+    </div>
+
+    <div id="stageWrap" class="hidden">
+      <div class="stage" id="stage">
+        <span class="pill" id="viewPill"><i class="dot"></i><span id="viewStatus">Verbinde …</span></span>
+        <div class="waiting" id="waiting">Warte auf Bild …</div>
+        <video id="remote" autoplay playsinline muted></video>
+        <div class="zoomui">
+          <button class="zb" id="zOut" aria-label="Verkleinern">−</button>
+          <div class="zl" id="zLabel">1.0×</div>
+          <button class="zb" id="zIn" aria-label="Vergrößern">+</button>
+          <button class="zb" id="zReset" aria-label="Zurücksetzen" style="font-size:16px">⤢</button>
+        </div>
+      </div>
+      <p class="hint">Mit zwei Fingern zoomen, mit einem Finger verschieben, Doppeltippen zoomt rein/raus.</p>
+      <div class="row"><button class="btn ghost" id="btnLeave">Trennen</button></div>
+    </div>
   </section>
 </main>
+
+<div class="scan hidden" id="scanner">
+  <video id="scanVideo" playsinline muted></video>
+  <p>QR-Code in den Rahmen halten</p>
+  <div class="frame"></div>
+  <div class="bar"><button class="btn ghost" id="btnScanClose">Abbrechen</button></div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
 const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => chars[b % chars.length]).join('');
 const PREFIX = 'pcwatch-';
-
+const store = {
+  get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
+  set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} }
+};
 function show(id){ ['start','cam','view'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+function setPill(el, cls, text, textEl){
+  el.className = 'pill ' + cls; textEl.textContent = text;
+}
 
-/* ---------- Kamera (iPad) ---------- */
+/* ============ KAMERA ============ */
+let camStream = null, facing = 'environment', activeCalls = [];
+
+async function openStream(){
+  return navigator.mediaDevices.getUserMedia({
+    video:{ facingMode:{ideal:facing}, width:{ideal:1280}, height:{ideal:720} }, audio:false
+  });
+}
+
 $('btnCam').onclick = async () => {
   show('cam');
-  let code;
-  try { code = localStorage.getItem('pcwatch-code'); } catch(e){}
-  if (!code) { code = randomCode(); try { localStorage.setItem('pcwatch-code', code); } catch(e){} }
+  let code = store.get('pcwatch-code');
+  if (!code) { code = randomCode(); store.set('pcwatch-code', code); }
   $('code').textContent = code;
 
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: {ideal:1280} }, audio: false });
-  } catch (e) {
-    $('camStatus').textContent = 'Kamera-Zugriff fehlgeschlagen: ' + e.message + ' (Seite muss über https geöffnet werden)';
+  const link = location.origin + location.pathname + '?join=' + code;
+  $('qr').innerHTML = '';
+  new QRCode($('qr'), { text: link, width: 264, height: 264, colorDark:'#000000', colorLight:'#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  $('btnCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(link); $('btnCopy').lastChild.textContent = ' Kopiert ✓'; }
+    catch(e){ prompt('Link:', link); }
+    setTimeout(()=> $('btnCopy').lastChild.textContent = ' Link kopieren', 2000);
+  };
+
+  try { camStream = await openStream(); }
+  catch (e) {
+    setPill($('camPill'),'bad','Kamera: ' + e.message, $('camStatus'));
     return;
   }
-  $('preview').srcObject = stream;
+  $('preview').srcObject = camStream;
 
   try { if ('wakeLock' in navigator) {
     const lock = () => navigator.wakeLock.request('screen').catch(()=>{});
     lock(); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && lock());
   } } catch(e){}
 
+  $('btnFlip').onclick = async () => {
+    facing = facing === 'environment' ? 'user' : 'environment';
+    try {
+      const ns = await openStream();
+      const track = ns.getVideoTracks()[0];
+      activeCalls.forEach(c => {
+        const s = c.peerConnection && c.peerConnection.getSenders().find(x => x.track && x.track.kind === 'video');
+        if (s) s.replaceTrack(track);
+      });
+      camStream.getTracks().forEach(t => t.stop());
+      camStream = ns; $('preview').srcObject = ns;
+    } catch(e){ facing = facing === 'environment' ? 'user' : 'environment'; }
+  };
+
   const start = () => {
     const peer = new Peer(PREFIX + code);
-    peer.on('open', () => $('camStatus').textContent = '✅ Bereit – warte auf Zuschauer');
+    peer.on('open', () => setPill($('camPill'),'ok','Bereit – warte auf Zuschauer',$('camStatus')));
     peer.on('call', call => {
-      call.answer(stream);
-      $('camStatus').textContent = '👀 Zuschauer verbunden';
-      call.on('close', () => $('camStatus').textContent = '✅ Bereit – warte auf Zuschauer');
+      call.answer(camStream);
+      activeCalls.push(call);
+      setPill($('camPill'),'live','Zuschauer verbunden',$('camStatus'));
+      const done = () => {
+        activeCalls = activeCalls.filter(c => c !== call);
+        if (!activeCalls.length) setPill($('camPill'),'ok','Bereit – warte auf Zuschauer',$('camStatus'));
+      };
+      call.on('close', done); call.on('error', done);
     });
     peer.on('disconnected', () => peer.reconnect());
     peer.on('error', err => {
-      $('camStatus').textContent = 'Fehler: ' + err.type + ' – neuer Versuch …';
+      setPill($('camPill'),'bad','Fehler: ' + err.type + ' – neuer Versuch …',$('camStatus'));
       peer.destroy(); setTimeout(start, 4000);
     });
   };
   start();
 };
 
-/* ---------- Zuschauer (iPhone) ---------- */
+/* ============ ZUSCHAUER ============ */
+let viewPeer = null, viewCall = null, viewActive = false;
+
 $('btnView').onclick = () => {
   show('view');
-  try { $('codeInput').value = localStorage.getItem('pcwatch-viewcode') || ''; } catch(e){}
+  $('codeInput').value = store.get('pcwatch-viewcode') || '';
 };
 
 $('btnConnect').onclick = () => {
   const code = $('codeInput').value.trim().toUpperCase();
-  if (!code) return;
-  try { localStorage.setItem('pcwatch-viewcode', code); } catch(e){}
-  $('viewStatus').textContent = 'Verbinde …';
+  if (code) startViewing(code);
+};
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnConnect').click(); });
 
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 2;
+function startViewing(code){
+  store.set('pcwatch-viewcode', code);
+  show('view');
+  $('joinPanel').classList.add('hidden');
+  $('stageWrap').classList.remove('hidden');
+  setPill($('viewPill'),'', 'Verbinde …', $('viewStatus'));
+  $('waiting').classList.remove('hidden');
+  resetZoom();
+  viewActive = true;
+
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2;
   const dummy = canvas.captureStream();
 
-  const peer = new Peer();
   const connect = () => {
-    const call = peer.call(PREFIX + code, dummy);
+    if (!viewActive || !viewPeer || viewPeer.destroyed) return;
+    viewCall = viewPeer.call(PREFIX + code, dummy);
     let got = false;
-    call.on('stream', s => {
+    viewCall.on('stream', s => {
       got = true;
-      const v = $('remote');
-      v.srcObject = s; v.play().catch(()=>{});
-      $('viewStatus').textContent = '🔴 Live';
+      const v = $('remote'); v.srcObject = s; v.play().catch(()=>{});
+      $('waiting').classList.add('hidden');
+      setPill($('viewPill'),'live','Live',$('viewStatus'));
     });
-    call.on('close', () => { $('viewStatus').textContent = 'Getrennt – verbinde neu …'; setTimeout(connect, 3000); });
-    setTimeout(() => { if (!got) { call.close(); } }, 15000);
+    viewCall.on('close', () => {
+      if (!viewActive) return;
+      setPill($('viewPill'),'bad','Getrennt – verbinde neu …',$('viewStatus'));
+      setTimeout(connect, 3000);
+    });
+    setTimeout(() => { if (!got && viewActive && viewCall) viewCall.close(); }, 15000);
   };
-  peer.on('open', connect);
-  peer.on('disconnected', () => peer.reconnect());
-  peer.on('error', err => {
-    $('viewStatus').textContent = err.type === 'peer-unavailable' ? 'Kamera nicht erreichbar – Code prüfen / Kamera starten' : 'Fehler: ' + err.type;
-    if (err.type === 'peer-unavailable') setTimeout(connect, 5000);
+
+  if (viewPeer) viewPeer.destroy();
+  viewPeer = new Peer();
+  viewPeer.on('open', connect);
+  viewPeer.on('disconnected', () => viewPeer.reconnect());
+  viewPeer.on('error', err => {
+    if (err.type === 'peer-unavailable') {
+      setPill($('viewPill'),'bad','Kamera nicht erreichbar …',$('viewStatus'));
+      setTimeout(connect, 5000);
+    } else setPill($('viewPill'),'bad','Fehler: ' + err.type,$('viewStatus'));
   });
+}
+
+$('btnLeave').onclick = () => {
+  viewActive = false;
+  if (viewCall) viewCall.close();
+  if (viewPeer) viewPeer.destroy();
+  $('remote').srcObject = null;
+  $('stageWrap').classList.add('hidden');
+  $('joinPanel').classList.remove('hidden');
 };
+
+/* ---------- Zoom & Verschieben ---------- */
+const stage = $('stage'), rv = $('remote');
+let Z = { s:1, x:0, y:0 };
+const MAXZ = 8;
+function clamp(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  Z.s = Math.min(MAXZ, Math.max(1, Z.s));
+  const mx = (Z.s - 1) * w / 2, my = (Z.s - 1) * h / 2;
+  Z.x = Math.min(mx, Math.max(-mx, Z.x));
+  Z.y = Math.min(my, Math.max(-my, Z.y));
+}
+function applyZoom(){
+  clamp();
+  rv.style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
+  $('zLabel').textContent = Z.s.toFixed(1) + '×';
+}
+function resetZoom(){ Z = { s:1, x:0, y:0 }; applyZoom(); }
+function zoomAt(ns, px, py){ // px,py relativ zur Bühnenmitte
+  ns = Math.min(MAXZ, Math.max(1, ns));
+  const k = ns / Z.s;
+  Z.x = px - (px - Z.x) * k;
+  Z.y = py - (py - Z.y) * k;
+  Z.s = ns; applyZoom();
+}
+const rel = e => {
+  const r = stage.getBoundingClientRect();
+  return { x: e.clientX - r.left - r.width/2, y: e.clientY - r.top - r.height/2 };
+};
+
+const ptrs = new Map(); let lastDist = 0, lastMid = null, lastTap = 0, moved = 0;
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('.zoomui')) return;
+  stage.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, rel(e)); moved = 0;
+  if (ptrs.size === 2) {
+    const [a,b] = [...ptrs.values()];
+    lastDist = Math.hypot(a.x-b.x, a.y-b.y);
+    lastMid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+  }
+});
+stage.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const p = rel(e), prev = ptrs.get(e.pointerId);
+  ptrs.set(e.pointerId, p);
+  if (ptrs.size === 1) {
+    Z.x += p.x - prev.x; Z.y += p.y - prev.y;
+    moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
+    applyZoom();
+  } else if (ptrs.size === 2) {
+    const [a,b] = [...ptrs.values()];
+    const d = Math.hypot(a.x-b.x, a.y-b.y);
+    const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 };
+    if (lastDist) {
+      Z.x += mid.x - lastMid.x; Z.y += mid.y - lastMid.y;
+      zoomAt(Z.s * d / lastDist, mid.x, mid.y);
+    }
+    lastDist = d; lastMid = mid; moved += 10;
+  }
+});
+const endPtr = e => {
+  const wasOne = ptrs.size === 1;
+  ptrs.delete(e.pointerId);
+  if (ptrs.size < 2) lastDist = 0;
+  if (wasOne && e.type === 'pointerup' && moved < 8 && !e.target.closest('.zoomui')) {
+    const now = Date.now();
+    if (now - lastTap < 300) {
+      const p = rel(e);
+      Z.s > 1.05 ? (Z.x = 0, Z.y = 0, Z.s = 1, applyZoom()) : zoomAt(2.5, p.x, p.y);
+      lastTap = 0;
+    } else lastTap = now;
+  }
+};
+stage.addEventListener('pointerup', endPtr);
+stage.addEventListener('pointercancel', endPtr);
+stage.addEventListener('wheel', e => { e.preventDefault(); const p = rel(e); zoomAt(Z.s * (e.deltaY < 0 ? 1.15 : 1/1.15), p.x, p.y); }, { passive:false });
+$('zIn').onclick = () => zoomAt(Z.s * 1.5, 0, 0);
+$('zOut').onclick = () => zoomAt(Z.s / 1.5, 0, 0);
+$('zReset').onclick = resetZoom;
+window.addEventListener('resize', applyZoom);
+
+/* ---------- QR-Scanner ---------- */
+let scanStream = null, scanning = false;
+function parseCode(text){
+  try { const u = new URL(text); const j = u.searchParams.get('join'); if (j) return j.toUpperCase(); } catch(e){}
+  const t = text.trim().toUpperCase();
+  return /^[A-Z0-9]{6,20}$/.test(t) ? t : null;
+}
+$('btnScan').onclick = async () => {
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false });
+  } catch(e){ alert('Kamera-Zugriff nicht möglich: ' + e.message); return; }
+  const v = $('scanVideo'); v.srcObject = scanStream; await v.play();
+  $('scanner').classList.remove('hidden');
+  scanning = true;
+  const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently:true });
+  const tick = () => {
+    if (!scanning) return;
+    if (v.readyState >= 2 && v.videoWidth) {
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      ctx.drawImage(v, 0, 0);
+      const img = ctx.getImageData(0, 0, c.width, c.height);
+      const r = jsQR(img.data, img.width, img.height, { inversionAttempts:'dontInvert' });
+      if (r) { const code = parseCode(r.data); if (code) { stopScan(); startViewing(code); return; } }
+    }
+    requestAnimationFrame(tick);
+  };
+  tick();
+};
+function stopScan(){
+  scanning = false;
+  if (scanStream) scanStream.getTracks().forEach(t => t.stop());
+  $('scanner').classList.add('hidden');
+}
+$('btnScanClose').onclick = stopScan;
+
+/* ---------- Direkt-Beitritt per Link (?join=CODE) ---------- */
+const joinParam = new URLSearchParams(location.search).get('join');
+if (joinParam) startViewing(joinParam.toUpperCase());
 </script>
 </body>
 </html>
